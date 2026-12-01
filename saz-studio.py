@@ -9,6 +9,7 @@ import streamlit as st
 import numpy as np
 import soundfile as sf
 import librosa
+from scipy.signal import butter, lfilter
 
 st.set_page_config(
     page_title="ستۆدیۆی ساز و ئۆرگ | پرۆ",
@@ -18,20 +19,34 @@ st.set_page_config(
 )
 
 # ==========================================
-# دیزاینی ستۆدیۆیی ڕەش و ئاڵتوونی + جووڵە + RTL
+# دیزاینی ستۆدیۆیی بە نووسینی سپی تۆخ و ڕوون + جووڵە + RTL
 # ==========================================
 CUSTOM_CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@500;600;700;800&display=swap');
 
 html, body, [class*="css"], .stApp {
     font-family: 'Vazirmatn', sans-serif !important;
     background: radial-gradient(circle at top right, #1b162c 0%, #0b0e17 55%, #070910 100%) !important;
-    color: #f4f1ea !important;
+    color: #ffffff !important;
 }
 
-/* ڕێکخستنی نووسینەکان لە ڕاستەوە بۆ چەپ بێ تێکدانی سلایدەر و ئۆدیۆ */
-.rtl-box, h1, h2, h3, h4, p, label, .stMarkdown, .stAlert, .stCheckbox, .stRadio {
+/* تۆخکردن و ڕوونکردنەوەی هەموو نووسین و ناونیشانەکان */
+h1, h2, h3, h4, h5, p, span, li, label,
+[data-testid="stWidgetLabel"],
+[data-testid="stWidgetLabel"] p,
+[data-testid="stWidgetLabel"] label,
+[data-testid="stMarkdownContainer"] p,
+[data-testid="stCaptionContainer"] p,
+.stCheckbox label p,
+.stRadio label p {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    opacity: 1 !important;
+}
+
+/* ڕێکخستنی نووسین لە ڕاستەوە بۆ چەپ */
+.rtl-box, h1, h2, h3, h4, p, label, .stMarkdown, .stAlert, .stCheckbox, .stRadio, [data-testid="stWidgetLabel"] {
     direction: rtl !important;
     text-align: right !important;
 }
@@ -39,23 +54,76 @@ html, body, [class*="css"], .stApp {
     direction: ltr !important;
 }
 
-/* بانەری سەرەکی بە جووڵەی ئیکوالایزەر */
+/* ژمارەکانی سەر سلایدەر بە ڕوونی */
+[data-testid="stSlider"] [data-testid="stTickBarMin"],
+[data-testid="stSlider"] [data-testid="stTickBarMax"],
+[data-testid="stThumbValue"] {
+    color: #ffd27d !important;
+    font-weight: 800 !important;
+}
+
+/* لیستی هەڵبژاردن (Selectbox) بە ڕەنگی تاریک و نووسینی سپی تۆخ */
+[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+    background-color: #182036 !important;
+    border: 1.5px solid rgba(245, 176, 65, 0.55) !important;
+    border-radius: 12px !important;
+    color: #ffffff !important;
+}
+[data-testid="stSelectbox"] div[data-baseweb="select"] span,
+[data-testid="stSelectbox"] div[data-baseweb="select"] div {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+[data-testid="stSelectbox"] svg {
+    fill: #ffd27d !important;
+}
+
+/* چوارگۆشەی بارکردنی فایل (File Uploader) */
+[data-testid="stFileUploader"] section {
+    background-color: #161d31 !important;
+    border: 1.5px dashed rgba(245, 176, 65, 0.65) !important;
+    border-radius: 16px !important;
+    color: #ffffff !important;
+}
+[data-testid="stFileUploader"] section small,
+[data-testid="stFileUploader"] section span {
+    color: #f5efe6 !important;
+    font-weight: 600 !important;
+}
+[data-testid="stFileUploader"] button {
+    background: linear-gradient(135deg, #d35400, #f5b041) !important;
+    color: #0b0e17 !important;
+    font-weight: 800 !important;
+    border: none !important;
+    border-radius: 10px !important;
+}
+
+/* چوارگۆشەکانی ئاگادارکردنەوە و سەرکەوتن بە نووسینی ڕوون */
+[data-testid="stAlert"] {
+    background-color: rgba(24, 34, 56, 0.96) !important;
+    border: 1.5px solid rgba(245, 176, 65, 0.55) !important;
+    border-radius: 14px !important;
+}
+[data-testid="stAlert"] p, [data-testid="stAlert"] div {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+
+/* بانەری سەرەکی جووڵاو */
 .hero-card {
     direction: rtl;
-    background: linear-gradient(135deg, rgba(245, 176, 65, 0.16) 0%, rgba(138, 79, 255, 0.14) 50%, rgba(20, 26, 44, 0.92) 100%);
-    border: 1px solid rgba(245, 176, 65, 0.45);
+    background: linear-gradient(135deg, rgba(245, 176, 65, 0.18) 0%, rgba(138, 79, 255, 0.16) 50%, rgba(18, 24, 42, 0.95) 100%);
+    border: 1.5px solid rgba(245, 176, 65, 0.55);
     border-radius: 22px;
     padding: 20px 18px;
     margin-bottom: 16px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 24px rgba(245, 176, 65, 0.12);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 24px rgba(245, 176, 65, 0.15);
     text-align: center;
-    position: relative;
-    overflow: hidden;
 }
 .hero-title {
-    font-size: 1.75rem;
+    font-size: 1.8rem;
     font-weight: 800;
-    background: linear-gradient(90deg, #ffd27d, #f5b041, #ff9f43, #ffd27d);
+    background: linear-gradient(90deg, #ffe09e, #f5b041, #ff9f43, #ffe09e);
     background-size: 200% auto;
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -63,12 +131,13 @@ html, body, [class*="css"], .stApp {
     margin: 6px 0 4px 0;
 }
 .hero-sub {
-    color: #d7d2c8;
-    font-size: 0.92rem;
+    color: #ffffff !important;
+    font-size: 0.95rem;
+    font-weight: 600;
     margin-bottom: 12px;
 }
 
-/* جووڵەی ئیکوالایزەری مۆسیقا */
+/* ئیکوالایزەری جووڵاو */
 .eq-wrap {
     display: flex;
     justify-content: center;
@@ -82,7 +151,7 @@ html, body, [class*="css"], .stApp {
     border-radius: 4px;
     background: linear-gradient(to top, #e67e22, #ffd27d);
     animation: eqBounce 1.1s ease-in-out infinite;
-    box-shadow: 0 0 8px rgba(245, 176, 65, 0.6);
+    box-shadow: 0 0 8px rgba(245, 176, 65, 0.65);
 }
 .eq-bar:nth-child(1) { height: 12px; animation-delay: 0.0s; }
 .eq-bar:nth-child(2) { height: 26px; animation-delay: 0.15s; }
@@ -94,11 +163,10 @@ html, body, [class*="css"], .stApp {
 .eq-bar:nth-child(8) { height: 28px; animation-delay: 0.1s; }
 .eq-bar:nth-child(9) { height: 15px; animation-delay: 0.4s; }
 
-/* جووڵەی نەرمی ئامێرەکان */
 .inst-row {
     display: flex;
     justify-content: center;
-    gap: 18px;
+    gap: 14px;
     margin-top: 8px;
     flex-wrap: wrap;
 }
@@ -106,19 +174,20 @@ html, body, [class*="css"], .stApp {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    background: rgba(15, 20, 35, 0.78);
-    border: 1px solid rgba(245, 176, 65, 0.35);
+    background: rgba(15, 20, 35, 0.9);
+    border: 1.5px solid rgba(245, 176, 65, 0.45);
     padding: 6px 12px;
     border-radius: 14px;
-    font-size: 0.85rem;
-    color: #ffe3b3;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #ffe3b3 !important;
     animation: floatY 3.2s ease-in-out infinite;
 }
 .inst-badge:nth-child(2) { animation-delay: 0.6s; }
 .inst-badge:nth-child(3) { animation-delay: 1.2s; }
 
 @keyframes eqBounce {
-    0%, 100% { transform: scaleY(0.35); opacity: 0.75; }
+    0%, 100% { transform: scaleY(0.35); opacity: 0.8; }
     50% { transform: scaleY(1.0); opacity: 1; }
 }
 @keyframes floatY {
@@ -130,85 +199,113 @@ html, body, [class*="css"], .stApp {
     100% { background-position: 200% center; }
 }
 
-/* کارتی شووشەیی بۆ بەشەکان */
+/* کارتی شووشەیی */
 .studio-card {
     direction: rtl;
     text-align: right;
-    background: rgba(22, 28, 46, 0.78);
-    border: 1px solid rgba(245, 176, 65, 0.28);
+    background: rgba(24, 31, 52, 0.92);
+    border: 1.5px solid rgba(245, 176, 65, 0.4);
     border-radius: 18px;
     padding: 16px;
     margin: 10px 0 14px 0;
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+    color: #ffffff !important;
+    font-weight: 600;
+    line-height: 1.75;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
 }
 .studio-card h4 {
     color: #ffd27d !important;
     margin-top: 0 !important;
     margin-bottom: 8px !important;
+    font-weight: 800 !important;
 }
 
-/* ڕێکخستنی تابەکان */
+/* تابەکان */
 .stTabs [data-baseweb="tab-list"] {
     direction: rtl;
     gap: 8px;
-    background: rgba(18, 23, 38, 0.85);
+    background: rgba(18, 23, 38, 0.92);
     padding: 8px;
     border-radius: 16px;
-    border: 1px solid rgba(245, 176, 65, 0.22);
+    border: 1.5px solid rgba(245, 176, 65, 0.35);
 }
 .stTabs [data-baseweb="tab"] {
     border-radius: 12px !important;
     padding: 10px 14px !important;
-    color: #cfc9bd !important;
-    font-weight: 600 !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
 }
 .stTabs [aria-selected="true"] {
     background: linear-gradient(135deg, #d35400, #f5b041) !important;
     color: #0b0e17 !important;
     font-weight: 800 !important;
-    box-shadow: 0 4px 14px rgba(245, 176, 65, 0.35);
+    box-shadow: 0 4px 14px rgba(245, 176, 65, 0.4);
+}
+.stTabs [aria-selected="true"] p {
+    color: #0b0e17 !important;
 }
 
 /* دوگمە سەرەکییەکان */
 .stButton > button {
     width: 100%;
     border-radius: 14px !important;
-    font-weight: 700 !important;
-    padding: 0.65rem 1rem !important;
-    border: 1px solid rgba(245, 176, 65, 0.5) !important;
-    background: linear-gradient(135deg, #c05600, #f5b041) !important;
+    font-weight: 800 !important;
+    font-size: 1rem !important;
+    padding: 0.7rem 1rem !important;
+    border: 1.5px solid #ffd27d !important;
+    background: linear-gradient(135deg, #c85a00, #f5b041) !important;
     color: #0b0e17 !important;
-    transition: transform 0.15s ease, box-shadow 0.2s ease !important;
 }
-.stButton > button:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(245, 176, 65, 0.35) !important;
+.stButton > button p {
+    color: #0b0e17 !important;
+    font-weight: 800 !important;
 }
 
-/* مێتریکی جوان */
+/* دوگمەی داگرتن بە ڕوونی و تۆخی */
+.stDownloadButton > button {
+    width: 100%;
+    border-radius: 14px !important;
+    font-weight: 800 !important;
+    font-size: 1rem !important;
+    padding: 0.65rem 1rem !important;
+    background: linear-gradient(135deg, #16a085, #2ecc71) !important;
+    border: 1.5px solid #a3f7bf !important;
+    color: #08120c !important;
+}
+.stDownloadButton > button p {
+    color: #08120c !important;
+    font-weight: 800 !important;
+}
+
+/* مێتریکەکان */
 [data-testid="stMetric"] {
     direction: rtl;
-    background: rgba(25, 32, 52, 0.85);
-    border: 1px solid rgba(245, 176, 65, 0.28);
+    background: rgba(25, 34, 56, 0.94);
+    border: 1.5px solid rgba(245, 176, 65, 0.4);
     border-radius: 14px;
     padding: 12px 14px;
 }
-[data-testid="stMetricValue"] {
+[data-testid="stMetricLabel"] p {
     color: #ffd27d !important;
+    font-weight: 800 !important;
+}
+[data-testid="stMetricValue"] {
+    color: #ffffff !important;
+    font-weight: 800 !important;
 }
 
 /* پێوەری عەیاری ساز */
 .tuner-gauge {
     direction: ltr;
-    background: #101524;
-    border: 1px solid rgba(245, 176, 65, 0.35);
+    background: #12182a;
+    border: 1.5px solid rgba(245, 176, 65, 0.5);
     border-radius: 16px;
     padding: 16px;
     margin: 12px 0;
 }
 .tuner-track {
     position: relative;
-    height: 18px;
+    height: 20px;
     border-radius: 10px;
     background: linear-gradient(90deg, #3498db 0%, #2ecc71 45%, #2ecc71 55%, #e74c3c 100%);
     margin: 12px 0;
@@ -218,16 +315,16 @@ html, body, [class*="css"], .stApp {
     left: 50%;
     top: -4px;
     width: 3px;
-    height: 26px;
+    height: 28px;
     background: #ffffff;
     transform: translateX(-50%);
 }
 .tuner-needle {
     position: absolute;
     top: -7px;
-    width: 12px;
-    height: 32px;
-    border-radius: 6px;
+    width: 14px;
+    height: 34px;
+    border-radius: 7px;
     background: #ffd27d;
     border: 2px solid #0b0e17;
     transform: translateX(-50%);
@@ -244,7 +341,7 @@ html, body, [class*="css"], .stApp {
     padding: 12px 6px;
     background: #0d111e;
     border-radius: 14px;
-    border: 1px solid rgba(245, 176, 65, 0.3);
+    border: 1.5px solid rgba(245, 176, 65, 0.45);
     overflow-x: auto;
 }
 .org-key {
@@ -256,26 +353,29 @@ html, body, [class*="css"], .stApp {
     justify-content: flex-end;
     align-items: center;
     padding-bottom: 6px;
-    font-size: 0.72rem;
-    font-weight: 700;
+    font-size: 0.74rem;
+    font-weight: 800;
     border: 1px solid #222;
 }
-.key-white { background: #f3efe6; color: #111; }
-.key-black { background: #1d2233; color: #eee; height: 66px; min-width: 30px; }
-.key-active { background: linear-gradient(180deg, #ffd27d, #e67e22) !important; color: #0b0e17 !important; box-shadow: 0 0 12px rgba(245, 176, 65, 0.8); }
-.key-koron { background: linear-gradient(180deg, #a29bfe, #6c5ce7) !important; color: #fff !important; box-shadow: 0 0 12px rgba(108, 92, 231, 0.85); }
+.key-white { background: #ffffff; color: #111111 !important; }
+.key-white div { color: #111111 !important; }
+.key-black { background: #1d2233; color: #ffffff !important; height: 66px; min-width: 30px; }
+.key-black div { color: #ffffff !important; }
+.key-active { background: linear-gradient(180deg, #ffd27d, #e67e22) !important; box-shadow: 0 0 12px rgba(245, 176, 65, 0.85); }
+.key-active div { color: #0b0e17 !important; }
+.key-koron { background: linear-gradient(180deg, #a29bfe, #6c5ce7) !important; box-shadow: 0 0 12px rgba(108, 92, 231, 0.9); }
+.key-koron div { color: #ffffff !important; }
 </style>
 """
 
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
-# وێنەی SVGی ساز، ئۆرگ و دەربوکە (هەمیشە بێ کێشەی ئینتەرنێت دەکرێنەوە)
 SVG_SAZ = '<svg width="26" height="26" viewBox="0 0 64 64" fill="none"><ellipse cx="22" cy="42" rx="14" ry="11" transform="rotate(-35 22 42)" fill="#D35400" stroke="#FFD27D" stroke-width="2.5"/><line x1="31" y1="33" x2="57" y2="7" stroke="#FFD27D" stroke-width="4" stroke-linecap="round"/><circle cx="20" cy="43" r="3" fill="#2C1305"/><line x1="12" y1="49" x2="55" y2="9" stroke="#FFF4D6" stroke-width="1"/></svg>'
 SVG_ORG = '<svg width="26" height="26" viewBox="0 0 64 64" fill="none"><rect x="6" y="16" width="52" height="34" rx="5" fill="#1F2940" stroke="#FFD27D" stroke-width="2.5"/><rect x="11" y="25" width="7" height="20" rx="1.5" fill="#F8F4EC"/><rect x="20" y="25" width="7" height="20" rx="1.5" fill="#F8F4EC"/><rect x="29" y="25" width="7" height="20" rx="1.5" fill="#F8F4EC"/><rect x="38" y="25" width="7" height="20" rx="1.5" fill="#F8F4EC"/><rect x="47" y="25" width="7" height="20" rx="1.5" fill="#F8F4EC"/><rect x="16" y="25" width="5" height="11" fill="#0B0E17"/><rect x="25" y="25" width="5" height="11" fill="#0B0E17"/><rect x="43" y="25" width="5" height="11" fill="#0B0E17"/></svg>'
 SVG_DARBUKA = '<svg width="26" height="26" viewBox="0 0 64 64" fill="none"><path d="M14 14 H50 L43 34 L47 52 H17 L21 34 Z" fill="#8E44AD" stroke="#FFD27D" stroke-width="2.5" stroke-linejoin="round"/><ellipse cx="32" cy="14" rx="18" ry="5" fill="#F8F4EC" stroke="#FFD27D" stroke-width="2"/><path d="M21 34 H43" stroke="#FFD27D" stroke-width="2"/></svg>'
 
 # ==========================================
-# داتا مۆسیقییەکان (نۆتەکان، عەیاری ساز، مەقامەکان، ڕیتمە شەرقییەکان)
+# داتا مۆسیقییەکان
 # ==========================================
 
 NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -313,7 +413,6 @@ SAZ_TUNINGS = {
     ],
 }
 
-# مەقامە کوردی و ڕۆژهەڵاتییەکان (پێوەری نیوەتۆن؛ .5 واتە چارەکە تۆن/کۆرۆن)
 MAQAMS = {
     "بەیات (Bayat) — ڕەسەنترین مەقامی کوردی": {
         "intervals": [0, 1.5, 3, 5, 7, 8, 10, 12],
@@ -357,117 +456,324 @@ MAQAMS = {
     },
 }
 
-# ڕیتمە ڕەسەنە تورکی و کوردی و ڕۆژهەڵاتییەکان
-# هەر هەنگاوێک لیستێکە لە (جۆری لێدان، هێزی لێدان 0.0-1.0)
-# B=دەهۆڵی کوردی | D=دەمی دەربوکە | T=تەک | k=کا | S=سەک/شەقڵە | Z=زەنگوڵەی دەف/ڕیق
+# ==========================================
+# ڕیتمە نوێکراوەکان بەپێی ڤیدیۆکانی تەپڵە، ڕیق و دەربوکە
+# B=دۆهۆڵا/دەهۆڵ | D=دەمی دەربوکە | T=تەکی ڕاستەقینە | k=کا | S=سەک/شەقڵە | R=فەرکە/ڕۆڵی پەنجە | Z=زەنگوڵەی ڕیق
+# ==========================================
 ORIENTAL_RHYTHMS = {
-    "🇹🇷 وەحدە (Vahde — 4/4 تورکی و عەرەبی بەناوبانگ)": {
-        "desc": "باوترین ڕیتمی گۆرانییە تورکی و کوردییەکان (عەرەبێسک و خۆماڵی).",
-        "steps_per_beat": 4,
-        "default_bpm": 88,
+    "🔥 6/8ی زیندووی دەربوکە و ڕیق (شێوازی ڤیدیۆی ١ — کوردی و ڕۆژهەڵاتی)": {
+        "desc": "ڕیتمی پڕ جۆشی ٦/٨ بە دەنگی ڕیق (دەفی زەنگوڵەدار)، دۆهۆڵا، دەربوکە و فەرکەی پەنجە.",
+        "steps_per_beat": 2,
+        "default_bpm": 146,
         "pattern": [
-            [("D", 1.0), ("Z", 0.35)], [("k", 0.3)], [("k", 0.45), ("Z", 0.3)], [("T", 0.85)],
-            [("k", 0.4)], [("T", 0.55), ("Z", 0.3)], [("S", 0.9)], [("k", 0.45)],
-            [("D", 0.95), ("Z", 0.35)], [("k", 0.35)], [("D", 0.8), ("k", 0.3)], [("k", 0.45)],
-            [("T", 0.9), ("Z", 0.4)], [("k", 0.45)], [("T", 0.75)], [("k", 0.55)],
+            [("B", 0.95), ("D", 0.9), ("Z", 0.7)], [("k", 0.45), ("Z", 0.3)],
+            [("T", 0.85), ("Z", 0.45)], [("k", 0.55)],
+            [("S", 1.0), ("Z", 0.75)], [("k", 0.5), ("Z", 0.3)],
+            [("D", 0.95), ("B", 0.75), ("Z", 0.5)], [("T", 0.65)],
+            [("S", 0.92), ("Z", 0.6)], [("k", 0.55)],
+            [("D", 0.88), ("Z", 0.65)], [("R", 0.85), ("Z", 0.4)],
         ],
     },
-    "🇹🇷 چفتەتێلی (Çiftetelli — 4/4 تورکی و کوردی خۆش)": {
-        "desc": "ڕیتمی بەناوبانگی چفتەتێلی بە دەمی جووت و سەکی تیژ بۆ ساز و سۆلۆ.",
-        "steps_per_beat": 4,
-        "default_bpm": 96,
-        "pattern": [
-            [("D", 1.0), ("Z", 0.4)], [("k", 0.3)], [("k", 0.45)], [("T", 0.9), ("Z", 0.35)],
-            [("k", 0.35)], [("Z", 0.3)], [("T", 0.88)], [("k", 0.45)],
-            [("D", 0.95), ("Z", 0.35)], [("k", 0.35)], [("D", 0.9)], [("k", 0.4)],
-            [("S", 1.0), ("Z", 0.45)], [("k", 0.45)], [("T", 0.75)], [("k", 0.5)],
-        ],
-    },
-    "🔥 هەڵپەڕکێ و چۆپی (2/4 کوردی بە دەهۆڵ و زەرب)": {
-        "desc": "ڕیتمی پڕ جۆشی هەڵپەڕکێی کوردی بە تەپەی قووڵی دەهۆڵ و شەقڵەی خێرا.",
+    "⚡ تەپڵە و چۆپی و عێراقی 2/4 (شێوازی ڤیدیۆی ٢ — سەک و فەرکەی خێرا)": {
+        "desc": "ڕیتمی تەپڵەی دەستی پڕ سەک (شەقڵە) و ڕۆڵی خێرا بۆ هەڵپەڕکێ، چۆپی و دەبکەی عێراقی/کوردی.",
         "steps_per_beat": 4,
         "default_bpm": 116,
         "pattern": [
-            [("B", 1.0), ("D", 0.75), ("Z", 0.4)], [("k", 0.4)], [("S", 0.95), ("T", 0.5)], [("T", 0.75)],
-            [("B", 0.95), ("D", 0.65)], [("k", 0.45), ("Z", 0.35)], [("S", 0.95)], [("k", 0.5)],
-            [("B", 1.0), ("D", 0.75), ("Z", 0.4)], [("T", 0.65)], [("S", 0.95)], [("k", 0.45)],
-            [("B", 0.95)], [("B", 0.75), ("k", 0.4)], [("S", 1.0), ("Z", 0.45)], [("T", 0.8)],
+            [("B", 0.95), ("D", 1.0), ("Z", 0.5)], [("k", 0.45)], [("S", 1.0), ("Z", 0.5)], [("T", 0.8)],
+            [("D", 0.95), ("B", 0.8)], [("k", 0.5)], [("S", 1.0), ("Z", 0.6)], [("k", 0.55)],
+            [("B", 0.95), ("D", 1.0), ("Z", 0.5)], [("T", 0.75)], [("S", 1.0), ("Z", 0.55)], [("k", 0.5)],
+            [("D", 0.95), ("B", 0.85)], [("D", 0.85), ("k", 0.4)], [("S", 1.0), ("Z", 0.65)], [("R", 0.95)],
         ],
     },
-    "🏔️ گەریان (4/4 کوردی ڕەسەن)": {
-        "desc": "ڕیتمی قورس و سەنگینی گەریانی کوردی بە دەهۆڵ و دەربوکە.",
+    "🇹🇷 وەحدەی تورکی و کوردی (Vahde 4/4)": {
+        "desc": "ڕیتمی وەحدە بە دەربوکەی نەرم، سەکی ساف و زەنگوڵەی ڕیق بۆ عەرەبێسک و گۆرانی خۆماڵی.",
         "steps_per_beat": 4,
         "default_bpm": 88,
         "pattern": [
-            [("B", 1.0), ("D", 0.7), ("Z", 0.35)], [("k", 0.3)], [("T", 0.7)], [("k", 0.45)],
-            [("S", 0.95), ("Z", 0.4)], [("k", 0.4)], [("T", 0.75)], [("k", 0.4)],
-            [("B", 0.95), ("D", 0.65)], [("k", 0.35)], [("B", 0.85), ("D", 0.6)], [("k", 0.45)],
-            [("S", 0.95), ("Z", 0.4)], [("T", 0.6)], [("k", 0.5)], [("T", 0.75)],
+            [("B", 0.75), ("D", 1.0), ("Z", 0.5)], [("k", 0.35)], [("k", 0.5), ("Z", 0.35)], [("T", 0.88)],
+            [("k", 0.4)], [("T", 0.65), ("Z", 0.35)], [("S", 0.95), ("Z", 0.55)], [("k", 0.45)],
+            [("D", 0.98), ("B", 0.65), ("Z", 0.45)], [("k", 0.38)], [("D", 0.85)], [("k", 0.45)],
+            [("S", 0.92), ("T", 0.5), ("Z", 0.55)], [("k", 0.45)], [("T", 0.78)], [("R", 0.7)],
         ],
     },
-    "💃 6/8 سێپێ و شەشخانە (6/8 کوردی زۆر خۆش)": {
-        "desc": "بۆ گۆرانییە شادەکانی 6/8، سێپێ و هەڵپەڕکێی 6/8.",
-        "steps_per_beat": 2,
-        "default_bpm": 138,
-        "pattern": [
-            [("B", 0.85), ("D", 0.95), ("Z", 0.4)], [("k", 0.35)],
-            [("T", 0.8)], [("k", 0.45)],
-            [("S", 0.95), ("Z", 0.35)], [("k", 0.4)],
-            [("D", 0.95), ("B", 0.6)], [("k", 0.4)],
-            [("T", 0.85)], [("k", 0.5)],
-            [("S", 0.95), ("Z", 0.4)], [("T", 0.7)],
-        ],
-    },
-    "🥁 مەقسوم و بەلەدی (4/4 ڕۆژهەڵاتی کلاسیک)": {
-        "desc": "ڕیتمی سەرەکی گۆرانی عەرەبی و ڕۆژهەڵاتی (دەم تەک . تەک دەم . تەک).",
+    "🇹🇷 چفتەتێلی (Çiftetelli 4/4)": {
+        "desc": "چفتەتێلیی تورکی و کوردی بە دەمی جووت و فەرکەی خۆش بۆ سۆلۆی ساز و ئۆرگ.",
         "steps_per_beat": 4,
-        "default_bpm": 104,
+        "default_bpm": 96,
         "pattern": [
-            [("D", 1.0), ("Z", 0.4)], [("k", 0.3)], [("T", 0.9)], [("k", 0.4)],
-            [("Z", 0.35)], [("k", 0.4)], [("T", 0.9)], [("k", 0.45)],
-            [("D", 0.98), ("Z", 0.4)], [("k", 0.35)], [("Z", 0.35)], [("k", 0.4)],
-            [("S", 0.95), ("Z", 0.4)], [("k", 0.45)], [("T", 0.75)], [("k", 0.5)],
+            [("B", 0.75), ("D", 1.0), ("Z", 0.55)], [("k", 0.35)], [("k", 0.48)], [("T", 0.92), ("Z", 0.4)],
+            [("k", 0.38)], [("Z", 0.35)], [("T", 0.9), ("S", 0.35)], [("k", 0.48)],
+            [("D", 1.0), ("B", 0.7), ("Z", 0.5)], [("k", 0.38)], [("D", 0.92)], [("k", 0.42)],
+            [("S", 1.0), ("Z", 0.6)], [("k", 0.48)], [("T", 0.8)], [("R", 0.8)],
         ],
     },
-    "🎶 9/8 ئاکساک و ڕۆمان (9/8 تورکی و کوردی 2+2+2+3)": {
-        "desc": "ڕیتمی ٩/٨ی تورکی و کوردی بە شێوازی ٢+٢+٢+٣.",
-        "steps_per_beat": 2,
-        "default_bpm": 134,
+    "🏔️ گەریانی کوردی (4/4 ڕەسەن)": {
+        "desc": "ڕیتمی قورس و سەنگینی گەریان بە دەهۆڵ و دەربوکەی تۆکمە.",
+        "steps_per_beat": 4,
+        "default_bpm": 88,
         "pattern": [
-            [("D", 1.0), ("Z", 0.35)], [("k", 0.35)],
-            [("T", 0.85)], [("k", 0.4)],
-            [("D", 0.95)], [("k", 0.35)],
-            [("S", 0.9), ("Z", 0.35)], [("k", 0.4)],
-            [("D", 0.95)], [("k", 0.4)],
-            [("T", 0.85)], [("k", 0.4)],
-            [("S", 0.95), ("Z", 0.45)], [("k", 0.45)],
-            [("T", 0.85)], [("k", 0.45)],
-            [("T", 0.8)], [("k", 0.5)],
+            [("B", 1.0), ("D", 0.85), ("Z", 0.45)], [("k", 0.35)], [("T", 0.75)], [("k", 0.45)],
+            [("S", 1.0), ("Z", 0.5)], [("k", 0.42)], [("T", 0.8)], [("k", 0.45)],
+            [("B", 0.95), ("D", 0.8)], [("k", 0.38)], [("B", 0.9), ("D", 0.75)], [("k", 0.48)],
+            [("S", 1.0), ("Z", 0.55)], [("T", 0.65)], [("k", 0.5)], [("R", 0.75)],
         ],
     },
-    "🦅 7/8 هەورامی و باکوور (7/8 — 2+2+3)": {
-        "desc": "ڕیتمی تایبەتی ناوچەی هەورامان و باکووری کوردستان و قەرەدەنیز.",
-        "steps_per_beat": 2,
-        "default_bpm": 128,
+    "🥁 مەقسوم و بەلەدی (4/4 شەرقی کلاسیک)": {
+        "desc": "ڕیتمی ڕەسەنی مەقسوم بە دەمی خڕ و تەکی تیژی دەربوکەی میسری.",
+        "steps_per_beat": 4,
+        "default_bpm": 106,
         "pattern": [
-            [("B", 0.9), ("D", 0.9), ("Z", 0.35)], [("k", 0.4)],
-            [("T", 0.85)], [("k", 0.4)],
-            [("D", 0.95)], [("k", 0.4)],
-            [("S", 0.95), ("Z", 0.4)], [("k", 0.4)],
-            [("B", 0.85), ("D", 0.9)], [("k", 0.4)],
-            [("T", 0.85)], [("k", 0.45)],
-            [("S", 0.95), ("Z", 0.4)], [("T", 0.7)],
+            [("D", 1.0), ("B", 0.65), ("Z", 0.5)], [("k", 0.35)], [("T", 0.92)], [("k", 0.45)],
+            [("Z", 0.4)], [("k", 0.42)], [("T", 0.9), ("S", 0.4)], [("k", 0.48)],
+            [("D", 1.0), ("B", 0.6), ("Z", 0.5)], [("k", 0.38)], [("Z", 0.4)], [("k", 0.42)],
+            [("S", 1.0), ("Z", 0.55)], [("k", 0.45)], [("T", 0.8)], [("R", 0.75)],
+        ],
+    },
+    "🎶 9/8ی تورکی و کوردی (ئاکساک 2+2+2+3)": {
+        "desc": "ڕیتمی ٩/٨ی تورکی و کوردی بە لێدانی سەکی کۆتایی و ڕۆڵی دەربوکە.",
+        "steps_per_beat": 2,
+        "default_bpm": 136,
+        "pattern": [
+            [("D", 1.0), ("B", 0.7), ("Z", 0.5)], [("k", 0.4)],
+            [("T", 0.88)], [("k", 0.42)],
+            [("D", 0.95)], [("k", 0.38)],
+            [("S", 0.95), ("Z", 0.5)], [("k", 0.42)],
+            [("D", 0.98)], [("k", 0.42)],
+            [("T", 0.88)], [("k", 0.42)],
+            [("S", 1.0), ("Z", 0.55)], [("k", 0.45)],
+            [("T", 0.88)], [("k", 0.48)],
+            [("S", 0.92)], [("R", 0.82)],
+        ],
+    },
+    "🦅 7/8ی هەورامی و باکوور (2+2+3)": {
+        "desc": "ڕیتمی ٧/٨ بۆ گۆرانی هەورامی و باکووری کوردستان بە دەهۆڵ و دەربوکە.",
+        "steps_per_beat": 2,
+        "default_bpm": 130,
+        "pattern": [
+            [("B", 0.95), ("D", 0.95), ("Z", 0.45)], [("k", 0.42)],
+            [("T", 0.88)], [("k", 0.42)],
+            [("D", 0.95)], [("k", 0.42)],
+            [("S", 1.0), ("Z", 0.5)], [("k", 0.42)],
+            [("B", 0.9), ("D", 0.92)], [("k", 0.42)],
+            [("T", 0.88)], [("k", 0.48)],
+            [("S", 1.0), ("Z", 0.5)], [("R", 0.8)],
         ],
     },
 }
 
 
 # ==========================================
-# فەنکشنە دەنگییەکان
+# فەنکشنە دەنگییەکان و مەکینەی نوێی تەپڵی ئاکۆستیک
 # ==========================================
 
+def bandpass(sig: np.ndarray, low: float, high: float, sr: int, order: int = 2) -> np.ndarray:
+    nyq = 0.5 * sr
+    b, a = butter(order, [max(20.0, low) / nyq, min(nyq * 0.92, high) / nyq], btype="band")
+    return lfilter(b, a, sig).astype(np.float32)
+
+
+def lowpass(sig: np.ndarray, cutoff: float, sr: int, order: int = 2) -> np.ndarray:
+    nyq = 0.5 * sr
+    b, a = butter(order, min(nyq * 0.92, cutoff) / nyq, btype="low")
+    return lfilter(b, a, sig).astype(np.float32)
+
+
+def highpass(sig: np.ndarray, cutoff: float, sr: int, order: int = 2) -> np.ndarray:
+    nyq = 0.5 * sr
+    b, a = butter(order, max(20.0, cutoff) / nyq, btype="high")
+    return lfilter(b, a, sig).astype(np.float32)
+
+
+def add_studio_room(mono: np.ndarray, sr: int = 44100, wet: float = 0.24) -> np.ndarray:
+    """دەنگدانەوەی ژووری ستۆدیۆی ڕاستەقینە بە ستێریۆ بۆ ئەوەی تەپڵەکان زیندوو بن."""
+    n = len(mono)
+    left = mono.copy()
+    right = mono.copy()
+    taps_l = [(0.011, 0.30), (0.023, 0.21), (0.041, 0.14), (0.067, 0.08)]
+    taps_r = [(0.014, 0.28), (0.029, 0.20), (0.049, 0.13), (0.073, 0.07)]
+
+    room_l = np.zeros(n, dtype=np.float32)
+    room_r = np.zeros(n, dtype=np.float32)
+    for delay_s, gain in taps_l:
+        d = int(delay_s * sr)
+        if d < n:
+            room_l[d:] += mono[: n - d] * gain
+    for delay_s, gain in taps_r:
+        d = int(delay_s * sr)
+        if d < n:
+            room_r[d:] += mono[: n - d] * gain
+
+    room_l = lowpass(room_l, 4200.0, sr)
+    room_r = lowpass(room_r, 4200.0, sr)
+    stereo = np.vstack([left + room_l * wet, right + room_r * wet])
+    return stereo.astype(np.float32)
+
+
+def synth_acoustic_oriental_kit(sr: int = 44100):
+    """
+    دەنگی پێستی ڕاستەقینەی دۆهۆڵا، دەربوکەی عەرەبی/تورکی و ڕیق
+    (بەبێ دەنگی بوقی ئەلیکترۆنی — لەسەر بنەمای شەپۆلی بێسێڵی پێستی تەپڵ و فلتەری نۆیز).
+    """
+    rng = np.random.default_rng(108)
+
+    # B: دۆهۆڵا / دەهۆڵی کوردی (قووڵ و پڕ گەرمی)
+    t_b = np.linspace(0, 0.36, int(sr * 0.36), endpoint=False)
+    f_b = 58.0 + 62.0 * np.exp(-38.0 * t_b)
+    ph_b = 2 * np.pi * np.cumsum(f_b) / sr
+    body_b = (0.95 * np.sin(ph_b) + 0.22 * np.sin(1.59 * ph_b)) * np.exp(-8.5 * t_b)
+    thump_b = bandpass(rng.standard_normal(len(t_b)), 110, 420, sr) * np.exp(-55.0 * t_b) * 0.65
+    dohol = np.tanh(1.45 * (body_b + thump_b))
+
+    # D: دەمی دەربوکەی ڕاستەقینە (Düm) — پێستی گەرم و خڕ
+    t_d = np.linspace(0, 0.28, int(sr * 0.28), endpoint=False)
+    f_d = 96.0 + 78.0 * np.exp(-52.0 * t_d)
+    ph_d = 2 * np.pi * np.cumsum(f_d) / sr
+    skin_d = (
+        0.92 * np.sin(ph_d) * np.exp(-12.5 * t_d)
+        + 0.24 * np.sin(1.59 * ph_d) * np.exp(-26.0 * t_d)
+        + 0.10 * np.sin(2.14 * ph_d) * np.exp(-42.0 * t_d)
+    )
+    palm_d = bandpass(rng.standard_normal(len(t_d)), 260, 1100, sr) * np.exp(-95.0 * t_d) * 0.45
+    dum = np.tanh(1.35 * (skin_d + palm_d))
+
+    # T: تەکی دەربوکە (Tek) — لێواری تیژ و پێستی، زۆر کورت بێ بوق!
+    t_t = np.linspace(0, 0.085, int(sr * 0.085), endpoint=False)
+    f_t = 390.0 + 210.0 * np.exp(-120.0 * t_t)
+    ph_t = 2 * np.pi * np.cumsum(f_t) / sr
+    rim_t = (
+        0.45 * np.sin(ph_t) * np.exp(-62.0 * t_t)
+        + 0.28 * np.sin(1.59 * ph_t) * np.exp(-85.0 * t_t)
+        + 0.16 * np.sin(2.14 * ph_t) * np.exp(-115.0 * t_t)
+    )
+    snap_t = bandpass(rng.standard_normal(len(t_t)), 1700, 6800, sr) * np.exp(-115.0 * t_t) * 1.15
+    tek = np.tanh(1.5 * (rim_t + snap_t))
+
+    # k: کای دەستی چەپ (Ka) — نەرم و خێرا بۆ پڕکردنەوەی ناو ڕیتم
+    t_k = np.linspace(0, 0.06, int(sr * 0.06), endpoint=False)
+    f_k = 470.0 + 180.0 * np.exp(-140.0 * t_k)
+    ph_k = 2 * np.pi * np.cumsum(f_k) / sr
+    rim_k = (0.35 * np.sin(ph_k) + 0.18 * np.sin(1.62 * ph_k)) * np.exp(-88.0 * t_k)
+    snap_k = bandpass(rng.standard_normal(len(t_k)), 2200, 7800, sr) * np.exp(-145.0 * t_k) * 0.95
+    ka = np.tanh(1.3 * (rim_k + snap_k))
+
+    # S: سەک / شەقڵەی دەربوکە (Slap) — وەک لێدانە بەهێزەکانی ڤیدیۆی ٢
+    t_s = np.linspace(0, 0.11, int(sr * 0.11), endpoint=False)
+    f_s = 215.0 + 290.0 * np.exp(-105.0 * t_s)
+    ph_s = 2 * np.pi * np.cumsum(f_s) / sr
+    pop_s = 0.65 * np.sin(ph_s) * np.exp(-52.0 * t_s)
+    crack_s = bandpass(rng.standard_normal(len(t_s)), 950, 5800, sr) * np.exp(-68.0 * t_s) * 1.35
+    bite_s = highpass(rng.standard_normal(len(t_s)), 3500, sr) * np.exp(-120.0 * t_s) * 0.65
+    slap = np.tanh(1.85 * (pop_s + crack_s + bite_s))
+
+    # R: فەرکە / ڕۆڵی ٣ لێدانی خێرای پەنجە (ترررک!)
+    roll_len = int(0.115 * sr)
+    roll = np.zeros(roll_len, dtype=np.float32)
+    offsets = [(0.0, ka, 0.65), (0.032, tek, 0.85), (0.062, ka, 0.95)]
+    for off_s, sample, amp in offsets:
+        st_i = int(off_s * sr)
+        en_i = min(st_i + len(sample), roll_len)
+        roll[st_i:en_i] += sample[: en_i - st_i] * amp
+
+    # Z: زەنگوڵەی ڕیق و دەف (Riqq brass jingles — فلتەری نۆیزی تەواو سروشتی بێ فیکە!)
+    t_z = np.linspace(0, 0.125, int(sr * 0.125), endpoint=False)
+    raw_z = rng.standard_normal(len(t_z))
+    shimmer = (
+        bandpass(raw_z, 5200, 9200, sr) * 0.65
+        + bandpass(rng.standard_normal(len(t_z)), 8800, 14500, sr) * 0.45
+    )
+    attack_z = np.minimum(1.0, t_z / 0.004)
+    zil = shimmer * attack_z * np.exp(-32.0 * t_z) * 0.72
+
+    return {
+        "B": dohol.astype(np.float32),
+        "D": dum.astype(np.float32),
+        "T": tek.astype(np.float32),
+        "k": ka.astype(np.float32),
+        "S": slap.astype(np.float32),
+        "R": roll.astype(np.float32),
+        "Z": zil.astype(np.float32),
+    }
+
+
+def make_drone_signal(total_samples: int, drone_note: str, drone_vol: float, sr: int = 44100) -> np.ndarray:
+    t = np.linspace(0, total_samples / sr, total_samples, endpoint=False)
+    midi_root = (2 + 1) * 12 + NOTES.index(drone_note)
+    f_root = 440.0 * (2.0 ** ((midi_root - 69.0) / 12.0))
+    f_fifth = f_root * 1.5
+    f_oct = f_root * 2.0
+    cycles = max(1, round((total_samples / sr) * 0.45))
+    lfo = 0.86 + 0.14 * np.sin(2 * np.pi * cycles * (t / (total_samples / sr)))
+    drone = (
+        0.52 * np.sin(2 * np.pi * f_root * t)
+        + 0.28 * np.sin(2 * np.pi * f_fifth * t)
+        + 0.14 * np.sin(2 * np.pi * f_oct * t)
+        + 0.06 * np.sin(2 * np.pi * (f_root * 3.0) * t)
+    ) * lfo * drone_vol
+    return drone.astype(np.float32)
+
+
+def generate_oriental_loop(
+    rhythm_name: str,
+    bpm: int,
+    bars: int = 4,
+    bass_level: float = 1.0,
+    darbuka_level: float = 1.0,
+    zil_level: float = 0.75,
+    add_drone: bool = False,
+    drone_note: str = "D",
+    drone_vol: float = 0.20,
+    sr: int = 44100
+) -> bytes:
+    info = ORIENTAL_RHYTHMS[rhythm_name]
+    pattern = info["pattern"]
+    steps_per_beat = info["steps_per_beat"]
+
+    step_dur = (60.0 / bpm) / steps_per_beat
+    total_steps = len(pattern) * bars
+    total_samples = int(round(total_steps * step_dur * sr))
+    track = np.zeros(total_samples, dtype=np.float32)
+
+    kit = synth_acoustic_oriental_kit(sr)
+    human_rng = np.random.default_rng(2026)
+
+    for step_idx in range(total_steps):
+        hits = pattern[step_idx % len(pattern)]
+        # کەمێک جووڵەی سروشتی مرۆڤانە (±3ms) بۆ ئەوەی وەک دەستی ژەنیار بێت
+        jitter = int(human_rng.uniform(-0.0025, 0.0025) * sr) if (step_idx % len(pattern) != 0) else 0
+        start = max(0, int(round(step_idx * step_dur * sr)) + jitter)
+
+        for symbol, vel in hits:
+            if symbol not in kit:
+                continue
+            vel_h = vel * float(human_rng.uniform(0.93, 1.04))
+            if symbol in ("B", "D"):
+                gain = vel_h * bass_level
+            elif symbol == "Z":
+                gain = vel_h * zil_level
+            else:
+                gain = vel_h * darbuka_level
+
+            if gain <= 0.001:
+                continue
+            hit = kit[symbol] * gain
+            end = min(start + len(hit), total_samples)
+            if end > start:
+                track[start:end] += hit[: end - start]
+
+    stereo = add_studio_room(track, sr, wet=0.25)
+
+    if add_drone:
+        drone = make_drone_signal(total_samples, drone_note, drone_vol, sr)
+        stereo[0] += drone
+        stereo[1] += drone
+
+    stereo = np.tanh(stereo * 1.12)
+    peak = np.max(np.abs(stereo)) + 1e-9
+    stereo = (stereo / peak * 0.93).astype(np.float32)
+    return wav_bytes(stereo.T, sr)
+
+
 def convert_media_to_wav(input_path: Path, output_wav: Path):
-    """دەرهێنانی دەنگی ساف لە هەر فایلێکی ڤیدیۆ (MP4/MOV) یان دەنگی."""
     cmd = [
         "ffmpeg", "-y", "-i", str(input_path),
         "-vn", "-acodec", "pcm_s16le", "-ar", "44100", "-ac", "2",
@@ -477,7 +783,6 @@ def convert_media_to_wav(input_path: Path, output_wav: Path):
 
 
 def generate_saz_pluck(freq: float, duration: float = 2.6, sr: int = 44100) -> np.ndarray:
-    """دروستکردنی دەنگێکی گەرم و نزیک لە ژێی ساز (پێوەندیی هارمۆنیکی)."""
     n = int(sr * duration)
     t = np.linspace(0, duration, n, endpoint=False)
     wave = (
@@ -501,7 +806,6 @@ def wav_bytes(signal: np.ndarray, sr: int = 44100) -> bytes:
 
 
 def generate_maqam_audio(root_note: str, intervals: list, octave: int = 4, sr: int = 44100) -> bytes:
-    """لێدانی پلەکانی مەقامەکە بە سەرکەوتن و دابەزین."""
     root_midi = (octave + 1) * 12 + NOTES.index(root_note)
     seq = intervals + list(reversed(intervals[:-1]))
     step_sec = 0.42
@@ -557,139 +861,20 @@ def load_stereo(path: Path):
     return data.T.astype(np.float32), sr
 
 
-def apply_smooth_edges(audio_stereo: np.ndarray, sr: int, fade_ms: int = 20) -> np.ndarray:
-    fade_len = min(int(sr * fade_ms / 1000), audio_stereo.shape[1] // 4)
-    if fade_len > 0:
-        fade_in = np.linspace(0.0, 1.0, fade_len, dtype=np.float32)
-        fade_out = np.linspace(1.0, 0.0, fade_len, dtype=np.float32)
-        audio_stereo[:, :fade_len] *= fade_in
-        audio_stereo[:, -fade_len:] *= fade_out
-    return audio_stereo
-
-
-def synth_oriental_kit(sr: int = 44100):
-    """سێتی پرۆفیشناڵی دەنگی دەربوکە، دەهۆڵی کوردی و زەنگوڵەی دەف."""
-    rng = np.random.default_rng(77)
-
-    # B: دەهۆڵی کوردی (Davul / Dohol) - تەپەی قووڵ و پڕ هەست
-    t_b = np.linspace(0, 0.34, int(sr * 0.34), endpoint=False)
-    f_b = 54.0 + 75.0 * np.exp(-28.0 * t_b)
-    ph_b = 2 * np.pi * np.cumsum(f_b) / sr
-    beater = rng.standard_normal(len(t_b)) * np.exp(-140.0 * t_b) * 0.25
-    dohol = np.tanh(1.5 * (0.95 * np.sin(ph_b) + 0.32 * np.sin(1.5 * ph_b) + beater)) * np.exp(-8.5 * t_b)
-
-    # D: دەمی دەربوکە (Darbuka Düm) - گەرم و خڕ
-    t_d = np.linspace(0, 0.26, int(sr * 0.26), endpoint=False)
-    f_d = 82.0 + 110.0 * np.exp(-42.0 * t_d)
-    ph_d = 2 * np.pi * np.cumsum(f_d) / sr
-    dum = np.tanh(1.3 * (0.90 * np.sin(ph_d) + 0.30 * np.sin(2.0 * ph_d) + 0.12 * np.sin(2.9 * ph_d))) * np.exp(-12.5 * t_d)
-
-    # T: تەکی دەربوکە (Darbuka Tek) - لێواری تیژ و شەرقی
-    t_t = np.linspace(0, 0.12, int(sr * 0.12), endpoint=False)
-    n_t = np.diff(rng.standard_normal(len(t_t) + 1))
-    tek = (
-        0.48 * np.sin(2 * np.pi * 1180 * t_t)
-        + 0.32 * np.sin(2 * np.pi * 1940 * t_t)
-        + 0.20 * np.sin(2 * np.pi * 2890 * t_t)
-        + 0.32 * n_t * np.exp(-90.0 * t_t)
-    ) * np.exp(-38.0 * t_t)
-
-    # k: کای دەستی چەپ (Ka) - سووک و خێرا
-    t_k = np.linspace(0, 0.08, int(sr * 0.08), endpoint=False)
-    n_k = np.diff(rng.standard_normal(len(t_k) + 1))
-    ka = (
-        0.38 * np.sin(2 * np.pi * 1450 * t_k)
-        + 0.24 * np.sin(2 * np.pi * 2420 * t_k)
-        + 0.25 * n_k * np.exp(-110.0 * t_k)
-    ) * np.exp(-58.0 * t_k)
-
-    # S: سەک / شەقڵە (Darbuka Slap) - پێویست بۆ وەحدە، چفتەتێلی و هەڵپەڕکێ
-    t_s = np.linspace(0, 0.095, int(sr * 0.095), endpoint=False)
-    n_s = np.diff(rng.standard_normal(len(t_s) + 1))
-    pop = np.sin(2 * np.pi * (420 + 680 * np.exp(-95 * t_s)) * t_s)
-    slap = np.tanh(1.6 * (0.55 * n_s * np.exp(-52.0 * t_s) + 0.55 * pop * np.exp(-62.0 * t_s) + 0.22 * np.sin(2 * np.pi * 2150 * t_s) * np.exp(-70.0 * t_s)))
-
-    # Z: زەنگوڵەی دەف و ڕیق (Riqq / Zil shimmer)
-    t_z = np.linspace(0, 0.11, int(sr * 0.11), endpoint=False)
-    n_z = np.diff(np.diff(rng.standard_normal(len(t_z) + 2)))
-    zil = (
-        0.18 * np.sin(2 * np.pi * 5620 * t_z)
-        + 0.16 * np.sin(2 * np.pi * 7180 * t_z)
-        + 0.14 * np.sin(2 * np.pi * 8940 * t_z)
-        + 0.12 * n_z
-    ) * np.exp(-34.0 * t_z)
-
-    return {"B": dohol, "D": dum, "T": tek, "k": ka, "S": slap, "Z": zil}
-
-
-def generate_oriental_loop(
-    rhythm_name: str,
-    bpm: int,
-    bars: int = 4,
-    bass_level: float = 1.0,
-    darbuka_level: float = 1.0,
-    zil_level: float = 0.7,
-    add_drone: bool = False,
-    drone_note: str = "D",
-    drone_vol: float = 0.22,
-    sr: int = 44100
-) -> bytes:
-    info = ORIENTAL_RHYTHMS[rhythm_name]
-    pattern = info["pattern"]
-    steps_per_beat = info["steps_per_beat"]
-
-    step_dur = (60.0 / bpm) / steps_per_beat
-    total_steps = len(pattern) * bars
-    total_samples = int(round(total_steps * step_dur * sr))
-    track = np.zeros(total_samples, dtype=np.float32)
-
-    kit = synth_oriental_kit(sr)
-
-    for step_idx in range(total_steps):
-        hits = pattern[step_idx % len(pattern)]
-        start = int(round(step_idx * step_dur * sr))
-        for symbol, vel in hits:
-            if symbol not in kit:
-                continue
-            if symbol in ("B", "D"):
-                gain = vel * bass_level
-            elif symbol == "Z":
-                gain = vel * zil_level
-            else:
-                gain = vel * darbuka_level
-
-            if gain <= 0.001:
-                continue
-            hit = kit[symbol] * gain
-            end = min(start + len(hit), total_samples)
-            track[start:end] += hit[: end - start]
-
-    if add_drone:
-        t = np.linspace(0, total_samples / sr, total_samples, endpoint=False)
-        midi_root = (2 + 1) * 12 + NOTES.index(drone_note)
-        f_root = 440.0 * (2.0 ** ((midi_root - 69.0) / 12.0))
-        f_fifth = f_root * 1.5
-        f_oct = f_root * 2.0
-
-        cycles = max(1, round((total_samples / sr) * 0.45))
-        lfo = 0.86 + 0.14 * np.sin(2 * np.pi * cycles * (t / (total_samples / sr)))
-        drone = (
-            0.52 * np.sin(2 * np.pi * f_root * t)
-            + 0.28 * np.sin(2 * np.pi * f_fifth * t)
-            + 0.14 * np.sin(2 * np.pi * f_oct * t)
-            + 0.06 * np.sin(2 * np.pi * (f_root * 3.0) * t)
-        ) * lfo * drone_vol
-        track += drone.astype(np.float32)
-
-    # کەمێک گەرمکردنی دەنگی گشتی بۆ ئەوەی پڕ و ستۆدیۆیی بێت
-    track = np.tanh(track * 1.15)
-    peak = np.max(np.abs(track)) + 1e-9
-    track = (track / peak * 0.92).astype(np.float32)
-    return wav_bytes(track, sr)
+def seamless_loop_crossfade(audio_stereo: np.ndarray, sr: int, fade_ms: int = 55) -> np.ndarray:
+    """تێکەڵکردنی نەرمی کۆتایی و سەرەتای لووپ بۆ ئەوەی هیچ دەنگێکی بڕان نەدات."""
+    fade_len = min(int(sr * fade_ms / 1000), audio_stereo.shape[1] // 6)
+    if fade_len <= 10:
+        return audio_stereo
+    w_in = np.linspace(0.0, 1.0, fade_len, dtype=np.float32)
+    w_out = np.linspace(1.0, 0.0, fade_len, dtype=np.float32)
+    tail = audio_stereo[:, -fade_len:] * w_out
+    body = audio_stereo[:, :-fade_len].copy()
+    body[:, :fade_len] = body[:, :fade_len] * w_in + tail
+    return body
 
 
 def render_org_keyboard(active_indices: set, koron_indices: set) -> str:
-    """دروستکردنی وێنەی کیبۆردی ١ ئۆکتاڤی ئۆرگ بە ڕەنگکردنی نۆتە و کۆرۆنەکان."""
     black_set = {1, 3, 6, 8, 10}
     html = ['<div class="org-keys">']
     for idx, n in enumerate(NOTES):
@@ -702,14 +887,14 @@ def render_org_keyboard(active_indices: set, koron_indices: set) -> str:
         elif idx in active_indices:
             extra = " key-active"
         html.append(
-            f'<div class="org-key {base_cls}{extra}">{badge}<div>{NOTE_SHORT_KU[n]}</div><div style="font-size:0.62rem;opacity:0.8;">{n}</div></div>'
+            f'<div class="org-key {base_cls}{extra}">{badge}<div>{NOTE_SHORT_KU[n]}</div><div style="font-size:0.62rem;">{n}</div></div>'
         )
     html.append("</div>")
     return "".join(html)
 
 
 # ==========================================
-# سەرپەڕەی جووڵاوی بەرنامەکە
+# سەرپەڕەی جووڵاو
 # ==========================================
 st.markdown(f"""
 <div class="hero-card">
@@ -719,11 +904,11 @@ st.markdown(f"""
         <div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div>
     </div>
     <div class="hero-title">ستۆدیۆی پرۆفیشناڵی ساز و ئۆرگ</div>
-    <div class="hero-sub">لادانی دەنگی گۆرانیبێژ لە ڤیدیۆ و دەنگ • عەیاری ساز • مەقامی کوردی • ڕیتمی ڕەسەنی شەرقی</div>
+    <div class="hero-sub">لادانی دەنگی گۆرانیبێژ • عەیاری ساز • مەقامی کوردی • ڕیتمی ڕاستەقینەی دەربوکە و ڕیق</div>
     <div class="inst-row">
         <span class="inst-badge">{SVG_SAZ} <span>سازی کوردی</span></span>
         <span class="inst-badge">{SVG_ORG} <span>ئۆرگ و کۆرۆن</span></span>
-        <span class="inst-badge">{SVG_DARBUKA} <span>ڕیتمی شەرقی</span></span>
+        <span class="inst-badge">{SVG_DARBUKA} <span>دەربوکە و ڕیق</span></span>
     </div>
 </div>
 """, unsafe_allow_html=True)
@@ -732,37 +917,38 @@ tab1, tab2, tab3, tab4 = st.tabs([
     "🎬 لادانی دەنگ (ڤیدیۆ و MP3)",
     "🎸 عەیاری ساز (Tuner)",
     "🎹 نۆتە، کۆرۆن و مەقام",
-    "🥁 ڕیتمی شەرقی، تورکی و کوردی"
+    "🥁 لووپ و تەپڵەی شەرقی"
 ])
 
 # ==========================================
-# تابی ١: لادانی دەنگ لە ڤیدیۆ (ستۆدیۆی مۆبایل) و دەنگ
+# تابی ١: لادانی دەنگ لە ڤیدیۆ و MP3
 # ==========================================
 with tab1:
     st.markdown("""
     <div class="studio-card">
-        <h4>🎬 لادانی دەنگی گۆرانیبێژ لە ڤیدیۆ و گۆرانی (زیرەکی دەستکرد)</h4>
-        لەسەر ئایفۆن دەست بنێ بە <b>Browse files</b> ← پاشان <b>Photo Library</b> هەڵبژێرە بۆ ئەوەی ڕاستەوخۆ ڤیدیۆ لە ستۆدیۆکەتەوە باربکەیت (یان فایلی MP3 / WAV).
+        <h4>🎬 لادانی دەنگی گۆرانیبێژ لە ڤیدیۆ و گۆرانی</h4>
+        لەسەر ئایفۆن دەست بنێ بە <b>Browse files</b> ← پاشان <b>Photo Library</b> هەڵبژێرە بۆ بارکردنی ڤیدیۆ لە ستۆدیۆکەتەوە (یان MP3 / WAV).
     </div>
     """, unsafe_allow_html=True)
 
     uploaded = st.file_uploader(
         "ڤیدیۆ یان گۆرانییەکەت هەڵبژێرە (MP4, MOV, MP3, WAV, M4A):",
-        type=["mp4", "mov", "m4v", "mkv", "webm", "mp3", "wav", "m4a", "aac", "ogg"]
+        type=["mp4", "mov", "m4v", "mkv", "webm", "mp3", "wav", "m4a", "aac", "ogg"],
+        key="up_vocal"
     )
 
     sep_mode = st.radio(
         "شێوازی جیاکردنەوە:",
         [
-            "⚡ خێرا و گونجاو بۆ مۆبایل (دەنگی گۆرانیبێژ لەگەڵ مۆسیقای ساف جیا دەکاتەوە)",
-            "🎛️ پرۆفیشناڵ ٤ تراک (گۆرانیبێژ، تەپڵ، بەیس، ئامێرەکان — کاتی زیاتری دەوێت)"
+            "⚡ خێرا و گونجاو بۆ مۆبایل (دەنگی گۆرانیبێژ + مۆسیقای ساف)",
+            "🎛️ پرۆفیشناڵ ٤ تراک (گۆرانیبێژ، تەپڵ، بەیس، ئامێرەکان)"
         ]
     )
     is_fast_mode = sep_mode.startswith("⚡")
 
     if uploaded is not None:
         if st.button("🚀 دەرهێنانی مۆسیقا و لادانی دەنگی گۆرانیبێژ", key="btn_sep"):
-            with st.spinner("هەنگاوی ١/٢: دەرهێنانی دەنگ لە فایلەکە و شیکردنەوەی خێرایی و تۆن..."):
+            with st.spinner("هەنگاوی ١/٢: دەرهێنانی دەنگ و شیکردنەوەی تۆن و خێرایی..."):
                 work_dir = tempfile.mkdtemp()
                 ext = Path(uploaded.name).suffix.lower() or ".mp4"
                 raw_path = Path(work_dir) / f"raw_media{ext}"
@@ -771,13 +957,13 @@ with tab1:
                 wav_path = Path(work_dir) / "input_song.wav"
                 conv = convert_media_to_wav(raw_path, wav_path)
                 if conv.returncode != 0 or not wav_path.exists():
-                    st.error("نەتوانرا دەنگ لەم فایلە دەربهێنرێت. دڵنیابە فایلەکە تێک نەچووە.")
-                    st.code(conv.stderr[-600:])
+                    st.error("نەتوانرا دەنگ لەم فایلە دەربهێنرێت.")
+                    st.code(conv.stderr[-500:])
                     st.stop()
 
                 bpm, key = estimate_bpm_and_key(str(wav_path))
 
-            with st.spinner("هەنگاوی ٢/٢: زیرەکی دەستکرد (Demucs) خەریکی لادانی دەنگی گۆرانیبێژە... (١ بۆ ٣ خولەک بوەستە)"):
+            with st.spinner("هەنگاوی ٢/٢: زیرەکی دەستکرد خەریکی لادانی دەنگی گۆرانیبێژە... (١ بۆ ٣ خولەک بوەستە)"):
                 out_dir = Path(work_dir) / "separated"
                 cmd = [sys.executable, "-m", "demucs", "-n", "htdemucs"]
                 if is_fast_mode:
@@ -786,8 +972,8 @@ with tab1:
 
                 result = subprocess.run(cmd, capture_output=True, text=True)
                 if result.returncode != 0:
-                    st.error("کێشەیەک ڕوویدا لە کاتی جیاکردنەوەدا (ئەگەر ڤیدیۆکە زۆر درێژە، کورتتری بکەرەوە یان دۆخی خێرا هەڵبژێرە).")
-                    st.code(result.stderr[-700:])
+                    st.error("کێشەیەک ڕوویدا لە کاتی جیاکردنەوەدا (ئەگەر ڤیدیۆکە درێژە، دۆخی خێرا هەڵبژێرە).")
+                    st.code(result.stderr[-600:])
                 else:
                     stem_folder = out_dir / "htdemucs" / "input_song"
                     st.session_state["stems_dir"] = str(stem_folder)
@@ -795,7 +981,7 @@ with tab1:
                     st.session_state["song_info"] = (bpm, key)
                     info_wav = sf.info(str(stem_folder / "vocals.wav"))
                     st.session_state["song_duration"] = float(info_wav.duration)
-                    st.success("✅ بە سەرکەوتوویی دەنگی گۆرانیبێژ و مۆسیقاکە جیاکرانەوە!")
+                    st.success("✅ بە سەرکەوتوویی دەنگی گۆرانیبێژ لابرا و مۆسیقاکە ئامادەیە!")
 
     if "stems_dir" in st.session_state:
         bpm, key = st.session_state["song_info"]
@@ -824,7 +1010,7 @@ with tab1:
         semitones = p_col.slider("گۆڕینی تۆن (Transpose / نیشانە)", -6, 6, 0, 1)
         speed = s_col.slider("خێرایی (Tempo)", 0.70, 1.30, 1.00, 0.05)
 
-        enable_ab = st.checkbox("🔁 بڕین و دووبارەکردنەوەی بەشێکی گۆرانییەکە (A-B Loop) بۆ فێربوونی سۆلۆ")
+        enable_ab = st.checkbox("🔁 بڕین و دووبارەکردنەوەی بەشێکی گۆرانییەکە (A-B Loop) بۆ سۆلۆ")
         ab_range = (0.0, min(15.0, duration_sec))
         if enable_ab:
             ab_range = st.slider(
@@ -835,7 +1021,7 @@ with tab1:
                 step=0.5
             )
 
-        if st.button("🎧 ئامادەکردنی مۆسیقاکە بەم ڕێکخستنانە", key="btn_mix"):
+        if st.button("🎧 ئامادەکردنی مۆسیقاکە", key="btn_mix"):
             with st.spinner("خەریکی میکس و گۆڕینی تۆنم..."):
                 stem_dir = Path(st.session_state["stems_dir"])
                 if fast_flag:
@@ -866,7 +1052,7 @@ with tab1:
                 if speed != 1.0:
                     mix = librosa.effects.time_stretch(mix, rate=speed)
                 if enable_ab:
-                    mix = apply_smooth_edges(mix, sr, fade_ms=20)
+                    mix = seamless_loop_crossfade(mix, sr, fade_ms=45)
 
                 peak = np.max(np.abs(mix))
                 if peak > 0.98:
@@ -884,15 +1070,15 @@ with tab1:
                 )
 
 # ==========================================
-# تابی ٢: عەیاری ساز (Tuner) بە ڕوونکردنەوە و پێوەری جووڵاو
+# تابی ٢: عەیاری ساز (Tuner)
 # ==========================================
 with tab2:
     st.markdown("""
     <div class="studio-card">
-        <h4>🎸 چۆن سازەکەت بە دروستی عەیار دەکەیت؟</h4>
-        ١. سەرەتا جۆری عەیاری سازەکەت هەڵبژێرە (ئەگەر سازەکەت تۆزێک بەرزتر یان نزمتر عەیار دەکەیت، سلایدەری <b>تۆنی گشتی</b> بجووڵێنە).<br>
-        ٢. دەتوانیت سەرەتا <b>بە گوێ</b> گوێ لە دەنگی ڕاستی هەر ژێیەک بگریت.<br>
-        ٣. پاشان لە خوارەوە <b>بە مایکرۆفۆن</b> ژێیەکە لێبدە؛ پێوەرە ڕەنگاوڕەنگەکە ڕێک پێت دەڵێت <b>توندتری بکەیت</b> یان <b>شلتری بکەیت</b> تا نیشانەکە دێتە ناو ناوەڕاستە سەوزەکە.
+        <h4>🎸 ڕێبەری عەیارکردنی ساز (هەنگاو بە هەنگاو)</h4>
+        ١. جۆری عەیاری سازەکەت هەڵبژێرە (بە سلایدەری گۆڕینی تۆن دەتوانیت هەموو عەیارەکە بەرز یان نزم بکەیتەوە).<br>
+        ٢. سەرەتا <b>بە گوێ</b> گوێ لە دەنگی ڕاستی هەر سێ ژێیەکە بگرە.<br>
+        ٣. پاشان <b>بە مایکرۆفۆن</b> ژێیەکە لێبدە؛ نیشانەی پێوەرە ڕەنگاوڕەنگەکە دەبێت بکەوێتە سەر هێڵە سپییەکەی ناوەڕاستی سەوزەکە.
     </div>
     """, unsafe_allow_html=True)
 
@@ -907,30 +1093,30 @@ with tab2:
         adj_label = hz_to_note_label(adj_hz)
         adjusted_strings.append((title, adj_label, adj_hz, desc))
 
-    st.markdown("### 🔊 هەنگاوی ١: گوێگرتن لە دەنگی ڕاستی ژێیەکان")
+    st.markdown("### 🔊 هەنگاوی ١: گوێگرتن لە دەنگی ژێیەکان")
     cols = st.columns(3)
     for idx, (title, adj_label, freq, desc) in enumerate(adjusted_strings):
         with cols[idx]:
             st.markdown(f"""
             <div class="studio-card" style="padding:12px;">
                 <h4>{title}</h4>
-                <div style="font-size:1.1rem;font-weight:800;color:#fff;">{adj_label}</div>
-                <div style="font-size:0.82rem;color:#ffd27d;margin-bottom:6px;">{freq} Hz</div>
-                <div style="font-size:0.78rem;color:#c9c4b8;">{desc}</div>
+                <div style="font-size:1.15rem;font-weight:800;color:#ffffff;">{adj_label}</div>
+                <div style="font-size:0.88rem;color:#ffd27d;margin-bottom:6px;">{freq} Hz</div>
+                <div style="font-size:0.82rem;color:#f0ece4;">{desc}</div>
             </div>
             """, unsafe_allow_html=True)
             st.audio(wav_bytes(generate_saz_pluck(freq, duration=3.5)), format="audio/wav")
 
-    st.markdown("### 🎙️ هەنگاوی ٢: عەیارکردنی ورد بە مایکرۆفۆنی مۆبایل")
+    st.markdown("### 🎙️ هەنگاوی ٢: عەیارکردن بە مایکرۆفۆنی مۆبایل")
     string_options = [f"{s[0]} — {s[1]} ({s[2]} Hz)" for s in adjusted_strings]
     selected_idx = st.selectbox("کام ژێیە ئێستا لێدەدەیت؟", range(len(string_options)), format_func=lambda i: string_options[i])
     target_title, target_label, target_hz, _ = adjusted_strings[selected_idx]
 
-    recorded = st.audio_input("مایکرۆفۆنەکە دابگرە، ٢ چرکە تەنها ئەو ژێیە بە تەنیا و بە هێمنی لێبدە:")
+    recorded = st.audio_input("مایکرۆفۆنەکە دابگرە و ٢ چرکە تەنها ئەو ژێیە بە تەنیا لێبدە:")
     if recorded is not None:
         detected = detect_pitch_hz(recorded.read())
         if detected is None:
-            st.warning("⚠️ دەنگەکە زۆر کز بوو یان ژاوەژاو هەبوو؛ مۆبایلەکە نزیکتر بکەرەوە لە کاسەی سازەکە و دووبارە لێی بدە.")
+            st.warning("⚠️ دەنگەکە ڕوون نەبوو؛ مۆبایلەکە نزیکتر بکەرەوە لە کاسەی سازەکە و دووبارە لێی بدە.")
         else:
             cents = 1200 * np.log2(detected / target_hz)
             clamped_cents = max(-50.0, min(50.0, cents))
@@ -939,7 +1125,7 @@ with tab2:
 
             st.markdown(f"""
             <div class="tuner-gauge">
-                <div style="display:flex;justify-content:space-between;font-size:0.82rem;color:#d7d2c8;">
+                <div style="display:flex;justify-content:space-between;font-size:0.86rem;color:#ffffff;font-weight:700;">
                     <span>⬅️ شلە (توندتر بکە)</span>
                     <span style="color:#2ecc71;font-weight:800;">🎯 ڕێکە ({target_label})</span>
                     <span>توندە (شلتر بکە) ➡️</span>
@@ -948,7 +1134,7 @@ with tab2:
                     <div class="tuner-center"></div>
                     <div class="tuner-needle" style="left:{needle_pct:.1f}%;"></div>
                 </div>
-                <div style="text-align:center;font-size:0.9rem;color:#ffd27d;direction:rtl;">
+                <div style="text-align:center;font-size:0.95rem;color:#ffd27d;direction:rtl;font-weight:700;">
                     دەنگی بیستراو: <b>{heard_note}</b> ({detected:.1f} Hz) | جیاوازی: <b>{cents:+.1f} سێنت</b>
                 </div>
             </div>
@@ -958,19 +1144,19 @@ with tab2:
                 st.success("✅ زۆر نایابە! عەیاری ئەم ژێیە ١٠٠٪ ڕێکە و تەواوە.")
             elif cents < -8:
                 strength = "زۆر" if cents < -35 else "کەمێک"
-                st.info(f"⬆️ دەنگەکە نزمە — کلیلەکەی ئەم ژێیە **{strength} توندتر** بکە و دووبارە تاقیبکەرەوە.")
+                st.info(f"⬆️ دەنگەکە نزمە — کلیلەکەی ئەم ژێیە **{strength} توندتر** بکە.")
             else:
                 strength = "زۆر" if cents > 35 else "کەمێک"
-                st.warning(f"⬇️ دەنگەکە بەرزە — کلیلەکەی ئەم ژێیە **{strength} شلتر** بکە و دووبارە تاقیبکەرەوە.")
+                st.warning(f"⬇️ دەنگەکە بەرزە — کلیلەکەی ئەم ژێیە **{strength} شلتر** بکە.")
 
 # ==========================================
-# تابی ٣: نۆتە، چارەکە تۆن و ڕێبەری مەقامە کوردییەکان
+# تابی ٣: نۆتە، چارەکە تۆن و مەقامە کوردییەکان
 # ==========================================
 with tab3:
     st.markdown("""
     <div class="studio-card">
         <h4>🎹 ڕێبەری مەقامە کوردییەکان و سکاڵی ئۆرگ (Scale Tune / کۆرۆن)</h4>
-        هەر مەقامێک و هەر تۆنێک هەڵبژێریت، لێرە ڕێک پێت دەڵێت کام پەردانەی ئۆرگ (وەک کۆرگ PA) بکەیتە <b>-50 (کۆرۆن)</b>، لەسەر کیبۆردەکە بە ڕەنگی مۆر نیشانی دەدات و دەتوانیت گوێ لە پلەکانی مەقامەکە بگریت.
+        مەقام و تۆنی دەستپێک (قەرار) هەڵبژێرە؛ پەردە مۆرەکان ئەوانەن کە دەبێت لەسەر ئۆرگ بیانکەیتە <b>-50 (کۆرۆن)</b>.
     </div>
     """, unsafe_allow_html=True)
 
@@ -993,9 +1179,7 @@ with tab3:
 
     for iv in mq_data["intervals"][:-1]:
         pos = (root_idx + iv) % 12
-        is_quarter = (pos % 1) != 0
-        if is_quarter:
-            # بۆ نموونە 3.5 واتە نۆتەی 4 (E) بە کۆرۆن (-50 cents)
+        if (pos % 1) != 0:
             upper_idx = int(np.ceil(pos)) % 12
             koron_keys.add(upper_idx)
             active_keys.add(upper_idx)
@@ -1014,18 +1198,18 @@ with tab3:
     <div class="studio-card">
         <div><b>📌 شیکردنەوە:</b> {mq_data['desc']}</div>
         <div style="margin-top:6px;"><b>🎼 پەردەکانی مەقامەکە:</b> {' ← '.join(scale_labels)}</div>
-        <div style="margin-top:6px;color:#a29bfe;"><b>🎛️ ڕێکخستنی سکاڵی ئۆرگ (Scale Tune):</b> {koron_msg}</div>
+        <div style="margin-top:6px;color:#c4b5fd;"><b>🎛️ ڕێکخستنی سکاڵی ئۆرگ (Scale Tune):</b> {koron_msg}</div>
     </div>
     """, unsafe_allow_html=True)
 
-    if st.button("▶️ گوێگرتن لە پلەکانی ئەم مەقامە (سەرکەوتن و دابەزین)", key="btn_maqam"):
+    if st.button("▶️ گوێگرتن لە پلەکانی ئەم مەقامە", key="btn_maqam"):
         st.audio(generate_maqam_audio(root_choice, mq_data["intervals"], octave=4), format="audio/wav")
 
     st.markdown("---")
-    st.markdown("### 🎵 تاقیکردنەوەی یەک نۆتە و چارەکە تۆنی ورد (بۆ عەیاری پەردەکانی ساز)")
+    st.markdown("### 🎵 تاقیکردنەوەی یەک نۆتە و چارەکە تۆن (بۆ پەردەکانی ساز)")
     n1, n2, n3 = st.columns(3)
     single_note = n1.selectbox("نۆتە:", NOTES, index=4, format_func=lambda n: NOTE_KURDISH[n], key="sn_note")
-    single_oct = n2.slider("ئۆکتاڤ (بەرزی و نزمی):", 2, 5, 4, key="sn_oct")
+    single_oct = n2.slider("ئۆکتاڤ:", 2, 5, 4, key="sn_oct")
     cents_preset = n3.selectbox(
         "جۆری چارەکە تۆن:",
         [
@@ -1043,51 +1227,133 @@ with tab3:
     st.audio(wav_bytes(generate_saz_pluck(freq_single, duration=3.5)), format="audio/wav")
 
 # ==========================================
-# تابی ٤: لووپی ڕیتمە ڕەسەنە شەرقی، تورکی و کوردییەکان
+# تابی ٤: لووپی تەپڵە و ڕیتم (دەنگی نوێی ئاکۆستیک + لووپی زیندوو لە ڤیدیۆکانتەوە)
 # ==========================================
 with tab4:
-    st.markdown("""
-    <div class="studio-card">
-        <h4>🥁 ئامێری ڕیتمی شەرقی، تورکی و کوردی (دەربوکە، دەهۆڵ، زەنگوڵە و دەم)</h4>
-        ڕیتمەکە و خێراییەکەی هەڵبژێرە، دەنگی دەهۆڵ و دەربوکەکە بە دڵی خۆت ڕێک بخە و سازەکەت یان ئۆرگەکەت لەگەڵدا بژەنە — لووپەکە بێ پچڕان بەردەوام دووبارە دەبێتەوە.
-    </div>
-    """, unsafe_allow_html=True)
+    loop_mode = st.radio(
+        "شێوازی لووپ هەڵبژێرە:",
+        [
+            "🥁 ئامێری تەپڵە و دەربوکەی ئامادە (دەنگی نوێی دەربوکە، دۆهۆڵا و ڕیق)",
+            "🎬 لووپی ١٠٠٪ ڕاستەقینە لە ڤیدیۆکانی خۆتەوە (وەک ڤیدیۆی تەپڵە و ڕیقەکانت)"
+        ]
+    )
 
-    selected_rhythm = st.selectbox("ڕیتمە شەرقی و کوردییەکە هەڵبژێرە:", list(ORIENTAL_RHYTHMS.keys()))
-    r_info = ORIENTAL_RHYTHMS[selected_rhythm]
-    st.caption(f"ℹ️ {r_info['desc']}")
+    if loop_mode.startswith("🥁"):
+        st.markdown("""
+        <div class="studio-card">
+            <h4>🥁 ئامێری ڕیتمی شەرقی، کوردی و تورکی (بە دەنگی نوێی پێستی دەربوکە، دۆهۆڵا و ڕیق)</h4>
+            ڕیتمەکانی <b>٦/٨ی دەربوکە و ڕیق</b>، <b>چۆپی و عێراقیی تەپڵە</b>، <b>وەحدە</b>، <b>چفتەتێلی</b> و <b>گەریان</b> بە دەنگدانەوەی ستۆدیۆییەوە.
+        </div>
+        """, unsafe_allow_html=True)
 
-    loop_bpm = st.slider("خێرایی ڕیتم (BPM):", 60, 185, r_info["default_bpm"], key=f"bpm_{selected_rhythm}")
+        selected_rhythm = st.selectbox("ڕیتمەکە هەڵبژێرە:", list(ORIENTAL_RHYTHMS.keys()))
+        r_info = ORIENTAL_RHYTHMS[selected_rhythm]
+        st.info(f"ℹ️ {r_info['desc']}")
 
-    st.markdown("**🎚️ کۆنترۆڵی دەنگی ئامێرەکانی ڕیتم:**")
-    m1, m2, m3 = st.columns(3)
-    bass_lvl = m1.slider("دەهۆڵ و دەمی قووڵ", 0.0, 1.5, 1.1, 0.05)
-    darbuka_lvl = m2.slider("تەک و شەقڵەی دەربوکە", 0.0, 1.5, 1.0, 0.05)
-    zil_lvl = m3.slider("زەنگوڵەی دەف و ڕیق", 0.0, 1.3, 0.65, 0.05)
+        loop_bpm = st.slider("خێرایی ڕیتم (BPM):", 60, 185, r_info["default_bpm"], key=f"bpm_{selected_rhythm}")
 
-    st.markdown("**🎻 ئاوازی دەم لە پاشبنەما (Drone — بۆ تەقسیم و گۆرانی):**")
-    d1, d2, d3 = st.columns(3)
-    use_drone = d1.checkbox("چالاککردنی دەم (Drone)", value=True)
-    drone_key = d2.selectbox("قەراری سازەکەت:", NOTES, index=2, format_func=lambda n: NOTE_KURDISH[n])
-    drone_vol = d3.slider("بەرزی دەنگی دەم:", 0.05, 0.45, 0.20, 0.05)
+        st.markdown("### 🎚️ کۆنترۆڵی دەنگی تەپڵەکان")
+        m1, m2, m3 = st.columns(3)
+        bass_lvl = m1.slider("دۆهۆڵا و دەمی قووڵ (Düm)", 0.0, 1.5, 1.1, 0.05)
+        darbuka_lvl = m2.slider("سەک، تەک و فەرکەی دەربوکە", 0.0, 1.5, 1.05, 0.05)
+        zil_lvl = m3.slider("زەنگوڵەی ڕیق و دەف", 0.0, 1.5, 0.85, 0.05)
 
-    if st.button("▶️ دروستکردن و لێدانی لووپە شەرقییەکە", key="btn_loop"):
-        loop_wav = generate_oriental_loop(
-            rhythm_name=selected_rhythm,
-            bpm=loop_bpm,
-            bars=4,
-            bass_level=bass_lvl,
-            darbuka_level=darbuka_lvl,
-            zil_level=zil_lvl,
-            add_drone=use_drone,
-            drone_note=drone_key,
-            drone_vol=drone_vol
+        st.markdown("### 🎻 ئاوازی دەم لە پاشبنەما (Drone — بۆ ساز و تەقسیم)")
+        d1, d2, d3 = st.columns(3)
+        use_drone = d1.checkbox("چالاککردنی دەم (Drone)", value=True, key="dr_on_1")
+        drone_key = d2.selectbox("قەراری سازەکەت:", NOTES, index=2, format_func=lambda n: NOTE_KURDISH[n], key="dr_key_1")
+        drone_vol = d3.slider("بەرزی دەنگی دەم:", 0.05, 0.45, 0.20, 0.05, key="dr_vol_1")
+
+        if st.button("▶️ دروستکردن و لێدانی ڕیتمەکە", key="btn_loop"):
+            loop_wav = generate_oriental_loop(
+                rhythm_name=selected_rhythm,
+                bpm=loop_bpm,
+                bars=4,
+                bass_level=bass_lvl,
+                darbuka_level=darbuka_lvl,
+                zil_level=zil_lvl,
+                add_drone=use_drone,
+                drone_note=drone_key,
+                drone_vol=drone_vol
+            )
+            st.success(f"🔥 ڕیتمی **{selected_rhythm}** بە خێرایی **{loop_bpm} BPM** ئامادەیە (بەردەوام دووبارە دەبێتەوە).")
+            st.audio(loop_wav, format="audio/wav", loop=True)
+            st.download_button(
+                label="⬇️ داگرتنی ئەم لووپە (WAV)",
+                data=loop_wav,
+                file_name=f"darbuka_loop_{loop_bpm}bpm_{drone_key}.wav",
+                mime="audio/wav"
+            )
+    else:
+        st.markdown("""
+        <div class="studio-card">
+            <h4>🎬 گۆڕینی هەر ڤیدیۆیەکی تەپڵە و دەربوکە بۆ لووپی ١٠٠٪ ڕاستەقینە</h4>
+            هەر ڤیدیۆیەکی ڕیتمی تەپڵە، ڕیق یان دەهۆڵ کە لە ستۆدیۆی مۆبایلەکەتدا هەیە (وەک ئەو دوو ڤیدیۆیەی بۆت ناردم) لێرە باربکە؛ خێراییەکەی بگۆڕە، دەمی ساز بخە پشتی و بێ پچڕان لەگەڵ سازەکەت بژەنە!
+        </div>
+        """, unsafe_allow_html=True)
+
+        vid_loop = st.file_uploader(
+            "ڤیدیۆ یان دەنگی تەپڵە و ڕیتمەکە هەڵبژێرە (Photo Library / MP4 / MOV / MP3):",
+            type=["mp4", "mov", "m4v", "mp3", "wav", "m4a"],
+            key="up_real_loop"
         )
-        st.success(f"🔥 لووپی **{selected_rhythm}** بە خێرایی **{loop_bpm} BPM** ئامادەیە (بەردەوام دووبارە دەبێتەوە).")
-        st.audio(loop_wav, format="audio/wav", loop=True)
-        st.download_button(
-            label="⬇️ داگرتنی ئەم ڕیتمە (WAV)",
-            data=loop_wav,
-            file_name=f"oriental_loop_{loop_bpm}bpm_{drone_key}.wav",
-            mime="audio/wav"
-        )
+
+        if vid_loop is not None:
+            if st.button("📥 ئامادەکردنی دەنگی ڤیدیۆکە بۆ لووپ", key="btn_prep_loop"):
+                with st.spinner("خەریکی دەرهێنانی دەنگی تەپڵەکانم لە ڤیدیۆکەوە..."):
+                    tmp_dir = tempfile.mkdtemp()
+                    ext = Path(vid_loop.name).suffix.lower() or ".mp4"
+                    raw_f = Path(tmp_dir) / f"real_loop{ext}"
+                    raw_f.write_bytes(vid_loop.read())
+                    wav_f = Path(tmp_dir) / "real_loop.wav"
+                    res = convert_media_to_wav(raw_f, wav_f)
+                    if res.returncode != 0 or not wav_f.exists():
+                        st.error("نەتوانرا دەنگی ئەم ڤیدیۆیە دەربهێنرێت.")
+                    else:
+                        info_l = sf.info(str(wav_f))
+                        st.session_state["real_loop_wav"] = str(wav_f)
+                        st.session_state["real_loop_dur"] = float(info_l.duration)
+                        st.success("✅ دەنگی تەپڵەکان بە سافی دەرهێنرا! ئێستا لە خوارەوە خێرایی و بڕینەکەی ڕێک بخە.")
+
+        if "real_loop_wav" in st.session_state:
+            dur_l = st.session_state["real_loop_dur"]
+            trim_range = st.slider(
+                "ئەو بەشەی ڕیتمەکە دیاری بکە کە دەتەوێت دووبارە ببێتەوە (چرکە):",
+                0.0, max(1.0, round(dur_l, 1)), (0.0, min(16.0, round(dur_l, 1))), step=0.2
+            )
+            rl_speed = st.slider("خێرایی ڕیتمەکە (کەم یان زیادکردنی سەرعەت):", 0.70, 1.35, 1.00, 0.05)
+
+            rd1, rd2, rd3 = st.columns(3)
+            rl_drone = rd1.checkbox("زیادکردنی دەمی ساز لە پشت تەپڵەکان", value=False, key="rl_dr_on")
+            rl_key = rd2.selectbox("قەراری سازەکەت:", NOTES, index=2, format_func=lambda n: NOTE_KURDISH[n], key="rl_dr_key")
+            rl_vol = rd3.slider("بەرزی دەنگی دەم:", 0.05, 0.40, 0.18, 0.05, key="rl_dr_vol")
+
+            if st.button("🔁 دروستکردنی لووپە ڕاستەقینەکە", key="btn_make_real_loop"):
+                with st.spinner("خەریکی ڕێکخستنی خێرایی و لووپی بێ پچڕانم..."):
+                    st_audio, sr = load_stereo(Path(st.session_state["real_loop_wav"]))
+                    s_i = int(trim_range[0] * sr)
+                    e_i = min(int(trim_range[1] * sr), st_audio.shape[1])
+                    clip = st_audio[:, s_i:e_i]
+
+                    if rl_speed != 1.0:
+                        clip = librosa.effects.time_stretch(clip, rate=rl_speed)
+
+                    clip = seamless_loop_crossfade(clip, sr, fade_ms=60)
+
+                    if rl_drone:
+                        dr_sig = make_drone_signal(clip.shape[1], rl_key, rl_vol, sr)
+                        clip[0] += dr_sig
+                        clip[1] += dr_sig
+
+                    peak = np.max(np.abs(clip)) + 1e-9
+                    clip = (clip / peak * 0.94).astype(np.float32)
+                    final_loop = wav_bytes(clip.T, sr)
+
+                    st.success("🔥 لووپە ڕاستەقینەکەت ئامادەیە و بەردەوام دووبارە دەبێتەوە!")
+                    st.audio(final_loop, format="audio/wav", loop=True)
+                    st.download_button(
+                        label="⬇️ داگرتنی ئەم لووپە ڕاستەقینەیە (WAV)",
+                        data=final_loop,
+                        file_name="real_darbuka_loop.wav",
+                        mime="audio/wav"
+                    )
